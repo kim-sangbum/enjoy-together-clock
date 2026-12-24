@@ -1,9 +1,9 @@
-// 문제 출제 통계 시험 (AC5~AC7): node tests/questions.mjs
+// 문제 출제 통계와 오답 설명 시험 (AC5~AC7, AC13): node tests/questions.mjs
 import fs from 'node:fs';
 const src = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
 const run = new Function(`let T, O; const lastQuestionRef = { current: '' };
-  const setQuestionId = () => {}, setTargetTime = (x) => (T = x), setOptions = (x) => (O = x);
+  const setQuestionId = () => {}, setTargetTime = (x) => (T = x), setOptions = (x) => (O = x.map((o) => o.label));
   ${cut('const pickOne', 'const INPUT_LOCK_MS')}
   ${cut('const levelConfigs', 'const checkAndSaveBestScore')}
   return (l) => { generateQuestion(l); return { T, O, ans: T.type === 'diff' ? T.answer : formatTime(T.h, T.m, getEffectiveLevel(l)), formatTime }; };`)();
@@ -38,4 +38,27 @@ for (let l = 1; l <= 5; l++) {
   ok &&= pass;
   console.log(`레벨 ${l} ${pass ? '통과' : '실패'} 정답자리 ${pos.map(pct).join('/')}% 앞선시 ${pct(earlier)}% 분전 ${pct(before)}% 반복 ${repeat} 잘못된보기 ${bad}`);
 }
-process.exit(ok ? 0 : 1);
+
+// AC13: 모든 시각과 모든 종류의 오답에서 설명이 정답과 맞는지 확인
+const explain = new Function(`${cut('const josa', 'const PRACTICE_LABELS')}; return explainAnswer;`)();
+let wrong = 0, count = 0;
+const expect = (cond, info) => { count++; if (!cond && wrong++ < 5) console.log('설명 오류', JSON.stringify(info)); };
+for (const lvl of [1, 2, 3, 4]) for (let h = 1; h <= 12; h++) for (let m = lvl === 4 ? 31 : 0; m < 60; m++) {
+  const otherH = (h % 12) + 1, otherM = m === 59 ? 58 : m + 1;
+  const hourText = lvl === 4 ? `'${otherH}시 몇 분 전'이에요.` : ` ${h}시예요.`;
+  const minText = m === 0 ? "'정각'이에요." : lvl === 4 ? ` ${60 - m}분 전이에요.` : ` ${m}분이에요.`;
+  const a = explain({ type: 'read', h, m }, { h: otherH, m }, lvl);
+  const b = explain({ type: 'read', h, m }, { h, m: otherM }, lvl);
+  const c = explain({ type: 'read', h, m }, { h: otherH, m: otherM }, lvl);
+  expect(a.focus === 'hour' && a.lines.length === 1 && a.lines[0].endsWith(hourText), a);
+  expect(b.focus === 'minute' && b.lines.length === 1 && b.lines[0].endsWith(minText), b);
+  expect(c.focus === 'both' && c.lines.length === 2 && c.lines[0] === a.lines[0] && c.lines[1] === b.lines[0], c);
+}
+for (let m1 = 0; m1 < 60; m1 += 5) for (const d of [10, 15, 20, 30, 40, 45, 50, 60]) {
+  const e = explain({ type: 'diff', h1: 3, m1, h2: 4, m2: (m1 + d) % 60 }, {}, 5);
+  expect(e.lines[1].endsWith(d === 60 ? ' 1시간이에요.' : ` ${d}분이에요.`), e);
+}
+console.log(`설명 ${wrong ? '실패' : '통과'}: ${count}가지 중 오류 ${wrong}`);
+for (const [h, m, l] of [[8, 30, 1], [9, 0, 1], [10, 23, 3], [12, 3, 3], [8, 50, 4]]) console.log('  예:', explain({ type: 'read', h, m }, { h: 0, m: -1 }, l).lines.join(' '));
+console.log('  예:', explain({ type: 'diff', h1: 2, m1: 50, h2: 3, m2: 30 }, {}, 5).lines.join(' '));
+process.exit(ok && !wrong ? 0 : 1);

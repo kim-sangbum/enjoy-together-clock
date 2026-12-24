@@ -1,0 +1,57 @@
+// 시험 공통 함수: 화면을 읽고 실제 클릭·터치로 조작한다
+export const START = '.game-card button';
+export const state = (t) => t.js(`(() => {
+  const txt = document.querySelector('.game-card').innerText;
+  const ang = (e) => +e.getAttribute('transform').match(/rotate\\(([\\d.]+)/)[1];
+  const clocks = [...document.querySelectorAll('.play-clock svg')].map((s) => {
+    const m = Math.round(ang(s.querySelector('[data-hand=minute]')) / 6);
+    const h = Math.round((ang(s.querySelector('[data-hand=hour]')) - m * 0.5) / 30) || 12;
+    return { h, m };
+  });
+  return { level: +(txt.match(/(?:Level|연습) (\\d+)/) || [])[1], score: +(txt.match(/(?:점수|맞힘): (\\d+)/) || [])[1],
+    time: +(txt.match(/남은 시간: (\\d+)/) || [])[1], clocks,
+    popup: !!document.querySelector('.popup-bounce'), paused: txt.includes('잠깐 멈췄어요'),
+    explain: [...document.querySelectorAll('.explain-line')].map((e) => e.innerText),
+    lives: document.querySelectorAll('.play-hearts .scale-110').length,
+    options: [...document.querySelectorAll('.play-options:not(.play-explain) button')].map((b) => b.innerText.trim()) };
+})()`);
+export const answerOf = ({ clocks: [a, b], level }) => {
+  if (b) { const d = (b.h * 60 + b.m - a.h * 60 - a.m + 720) % 720; return d === 60 ? '1시간' : `${d}분`; }
+  if (a.m === 0) return `${a.h}시 정각`;
+  if ((level - 1) % 5 === 3 && a.m > 30) return `${(a.h % 12) + 1}시 ${60 - a.m}분 전`;
+  return `${a.h}시 ${a.m}분`;
+};
+export const nth = (i) => `.play-options button:nth-child(${i + 1})`;
+export const LOCK = 560;
+export const choose = async (t, right) => {
+  await t.sleep(LOCK);
+  const s = await state(t);
+  const i = s.options.findIndex((o) => (o === answerOf(s)) === right);
+  if (i < 0) throw new Error('보기를 찾지 못함: ' + JSON.stringify(s));
+  await t.press(nth(i));
+  await t.sleep(60);
+};
+export const fits = (t) => t.js(`[...document.querySelectorAll('.play-options button, .play-hearts, .play-clock svg')].every((e) => {
+  const r = e.getBoundingClientRect(), c = document.querySelector('.game-card').getBoundingClientRect();
+  return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && r.bottom <= c.bottom && r.right <= c.right; })`);
+
+export const closeExplain = async (t) => { await t.sleep(LOCK); await t.press('.play-explain button'); await t.sleep(60); };
+// 가려진 화면 흉내: 헤드리스에서는 창을 가릴 수 없다
+export const hide = async (t, hidden) => {
+  await t.js(`Object.defineProperty(document, 'hidden', { configurable: true, get: () => ${hidden} }); document.dispatchEvent(new Event('visibilitychange')); 1`);
+  await t.sleep(150);
+};
+export const sizeTools = (t) => {
+  const sizes = { 'iphone-se': [375, 667], phone: [390, 844], landscape: [667, 375], desktop: [1440, 900] };
+  const device = (n) => t.setDevice(n === 'desktop' ? 'desktop' : { width: sizes[n][0], height: sizes[n][1], deviceScaleFactor: 2, mobile: true, touch: true });
+  const checkSizes = async (label, ok = fits) => {
+    for (const n of Object.keys(sizes)) {
+      await device(n); await t.sleep(250);
+      await t.check(`AC3 ${label} ${n}: 잘리지 않음`, await ok(t));
+      await t.shot(`${label}-${n}`, `${label} ${n}`);
+    }
+    await device('phone'); await t.sleep(150);
+  };
+
+  return { device, checkSizes };
+};

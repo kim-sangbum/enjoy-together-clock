@@ -35,7 +35,6 @@
       #root .playing .game-subtitle { display: none; }
       #root .playing .play-bar { margin-bottom: 12px; }
       #root .playing .play-clock, #root .playing .play-options { margin-bottom: 12px; }
-      #root .playing .play-message { margin-bottom: 8px; font-size: 0.875rem; }
     }
     /* 가로로 든 휴대폰: 시계와 보기를 좌우로 놓는다 */
     @media (max-height: 500px) and (orientation: landscape) {
@@ -47,6 +46,13 @@
       #root .playing .play-clock, #root .playing .play-options { margin-bottom: 0; }
       #root .playing .play-clock-one svg { width: 150px; height: 150px; }
       #root .playing .play-hearts { position: absolute; right: 20px; bottom: 8px; width: calc(50% - 30px); padding: 0; border: 0; }
+      #root .explaining .play-hearts { display: none; }
+      #root .game-card:not(.playing) { padding: 12px 24px; }
+      #root .game-card:not(.playing) .game-title { font-size: 1.5rem; line-height: 1.75rem; }
+      #root .game-card:not(.playing) .game-subtitle { margin-bottom: 8px; }
+      #root .title-message { margin-bottom: 8px; font-size: 1rem; }
+      #root .title-start { padding-top: 8px; padding-bottom: 8px; }
+      #root .title-practice { margin-top: 8px; padding-top: 8px; }
     }
   </style>
 </head>
@@ -56,14 +62,14 @@
     const { useState, useEffect, useRef } = React;
 
     // 숫자는 회전시키지 않고 자리만 옮겨 똑바로 세운다 (6이 9로 보이지 않게)
-    const ClockFace = ({ h, m, size = 180, borderColor = "border-gray-100" }) => (
+    const ClockFace = ({ h, m, size = 180, borderColor = "border-gray-100", focus = "both" }) => (
       <svg width={size} height={size} viewBox="0 0 100 100" className={`bg-white rounded-full shadow-inner border-4 transition-colors duration-1000 ${borderColor}`}>
         <circle cx="50" cy="50" r="48" fill="white" />
         {[...Array(60)].map((_, i) => (
           <line key={i} data-tick="" x1="50" y1="2" x2="50" y2={i % 5 === 0 ? 7 : 5} stroke={i % 5 === 0 ? "#4B5563" : "#9CA3AF"} strokeWidth={i % 5 === 0 ? 1.4 : 0.7} transform={`rotate(${i * 6}, 50, 50)`} />
         ))}
-        <line data-hand="hour" x1="50" y1="50" x2="50" y2="28" stroke="#374151" strokeWidth="3.5" strokeLinecap="round" transform={`rotate(${(h % 12) * 30 + m * 0.5}, 50, 50)`} />
-        <line data-hand="minute" x1="50" y1="50" x2="50" y2="8" stroke="#F472B6" strokeWidth="2" strokeLinecap="round" transform={`rotate(${m * 6}, 50, 50)`} />
+        <line data-hand="hour" opacity={focus === "minute" ? 0.2 : 1} x1="50" y1="50" x2="50" y2="28" stroke="#374151" strokeWidth="3.5" strokeLinecap="round" transform={`rotate(${(h % 12) * 30 + m * 0.5}, 50, 50)`} />
+        <line data-hand="minute" opacity={focus === "hour" ? 0.2 : 1} x1="50" y1="50" x2="50" y2="8" stroke="#F472B6" strokeWidth="2" strokeLinecap="round" transform={`rotate(${m * 6}, 50, 50)`} />
         {[...Array(12)].map((_, i) => {
           const angle = (i * 30 * Math.PI) / 180;
           return (
@@ -88,6 +94,45 @@
       return result;
     };
 
+    // 1, 3, 6, 7, 8, 10, 11은 읽을 때 받침으로 끝난다 (일, 삼, 육 ...)
+    const josa = (n, withFinal, without) => `${n}${[1, 3, 6, 7, 8, 10, 11].includes(n) ? withFinal : without}`;
+
+    // 고른 답(picked)에서 틀린 부분만 골라 이유를 설명한다. focus는 봐야 할 바늘이다.
+    const explainAnswer = (target, picked, effectiveLvl) => {
+      if (target.type === 'diff') {
+        const from = target.m1 / 5 || 12, to = target.m2 / 5 || 12;
+        const steps = ((target.m2 - target.m1 + 60) % 60) / 5;
+        return {
+          focus: 'both',
+          lines: steps === 0
+            ? ["긴바늘은 한 바퀴를 돌아 제자리에 왔고, 짧은바늘은 숫자 한 칸을 갔어요.", "그래서 1시간이에요."]
+            : [`긴바늘이 ${from}에서 ${to}까지 숫자 ${steps}칸을 갔어요.`, `숫자 한 칸은 5분이니까 ${steps * 5}분이에요.`]
+        };
+      }
+
+      const { h, m } = target;
+      const nextH = (h % 12) + 1;
+      const isBefore = effectiveLvl === 4 && m > 30;
+      const lines = [];
+
+      if (picked.h !== h) {
+        if (m === 0) lines.push(`짧은바늘이 ${josa(h, '을', '를')} 가리켜요. 그래서 ${h}시예요.`);
+        else if (isBefore) lines.push(`짧은바늘이 ${nextH} 쪽으로 가고 있어요. 아직 ${nextH}시가 안 됐으니 '${nextH}시 몇 분 전'이에요.`);
+        else lines.push(`짧은바늘이 ${josa(h, '과', '와')} ${nextH} 사이에 있어요. 아직 ${nextH}시가 안 됐으니 ${h}시예요.`);
+      }
+      if (picked.m !== m) {
+        const passed = Math.floor(m / 5), extra = m % 5;
+        if (m === 0) lines.push("긴바늘이 12를 가리켜요. 그래서 '정각'이에요.");
+        else if (isBefore) lines.push(`긴바늘이 12까지 작은 눈금 ${60 - m}칸 남았어요. 그래서 ${60 - m}분 전이에요.`);
+        else if (extra === 0) lines.push(`긴바늘이 ${josa(passed, '을', '를')} 가리켜요. 숫자 한 칸은 5분이니까 ${m}분이에요.`);
+        else if (passed === 0) lines.push(`긴바늘이 12에서 작은 눈금 ${m}칸을 더 갔어요. 그래서 ${m}분이에요.`);
+        else lines.push(`긴바늘이 ${passed}(${passed * 5}분)에서 작은 눈금 ${extra}칸을 더 갔어요. 그래서 ${m}분이에요.`);
+      }
+      return { focus: lines.length === 2 ? 'both' : picked.h !== h ? 'hour' : 'minute', lines };
+    };
+
+    const PRACTICE_LABELS = { 1: "30분", 2: "5분", 3: "1분", 4: "~분 전", 5: "시간 차이" };
+
     const INPUT_LOCK_MS = 500; // 빠르게 두 번 눌러 다음 문제까지 눌리는 것을 막는 시간
     const LEVEL_UP_MS = 2500;
 
@@ -105,6 +150,9 @@
       const [isMuted, setIsMuted] = useState(false);
       const [questionId, setQuestionId] = useState(0); // 새로 추가: 문제 고유 번호 (버튼 잔상 초기화용)
       const [isPaused, setIsPaused] = useState(false);
+      const [mode, setMode] = useState('game'); // 'game' 또는 'practice'(시간·하트·레벨 상승 없음)
+      const [explanation, setExplanation] = useState(null); // 오답 설명 { focus, lines, picked, isLast }
+      const isPractice = mode === 'practice';
       const lastQuestionRef = useRef("");
       const lockedUntilRef = useRef(0);
 
@@ -189,7 +237,7 @@
           const otherM = pickOne(minutes.filter(min => min !== m));
           return {
             target: { type: 'read', h, m },
-            options: [[h, m], [otherH, m], [h, otherM], [otherH, otherM]].map(([oh, om]) => formatTime(oh, om, effectiveLvl))
+            options: [[h, m], [otherH, m], [h, otherM], [otherH, otherM]].map(([oh, om]) => ({ label: formatTime(oh, om, effectiveLvl), h: oh, m: om }))
           };
         }
 
@@ -203,7 +251,7 @@
         const h2 = totalM >= 60 ? (h1 % 12) + 1 : h1;
         const answer = formatDiff(actualDiff);
         const wrongs = shuffle(diffs.filter(d => d !== actualDiff)).slice(0, 3).map(formatDiff);
-        return { target: { type: 'diff', h1, m1, h2, m2, answer }, options: [answer, ...wrongs] };
+        return { target: { type: 'diff', h1, m1, h2, m2, answer }, options: [answer, ...wrongs].map(label => ({ label })) };
       };
 
       const generateQuestion = (currentLevel) => {
@@ -230,28 +278,35 @@
         }
       };
 
-      const startGame = () => {
+      const startGame = (nextMode = 'game', startLevel = 1) => {
         const now = new Date();
         const startTimeStr = `${now.getMonth() + 1}월 ${now.getDate()}일 ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
         
         setGameStartDate(startTimeStr);
-        setLevel(1); setScore(0); setLives(3); setIsPlaying(true); setLevelUpPopup(0); setIsPaused(false);
-        setTimeRemaining(getAdjustedTime(1));
-        generateQuestion(1); setMessage("");
+        setMode(nextMode); setExplanation(null);
+        setLevel(startLevel); setScore(0); setLives(3); setIsPlaying(true); setLevelUpPopup(0); setIsPaused(false);
+        setTimeRemaining(getAdjustedTime(startLevel));
+        generateQuestion(startLevel); setMessage("");
+      };
+
+      const stopPractice = () => {
+        setIsPlaying(false);
+        setExplanation(null);
+        setMessage(score > 0 ? `연습 끝! ${score}문제를 맞혔어요` : "");
       };
 
       useEffect(() => {
         let timer;
-        if (isPlaying && !isPaused && timeRemaining > 0 && levelUpPopup === 0) {
+        if (isPlaying && !isPractice && !isPaused && !explanation && timeRemaining > 0 && levelUpPopup === 0) {
           timer = setInterval(() => setTimeRemaining(t => t - 1), 1000);
-        } else if (timeRemaining === 0 && isPlaying && levelUpPopup === 0) {
+        } else if (timeRemaining === 0 && isPlaying && !isPractice && levelUpPopup === 0) {
           setIsPlaying(false); 
           playEffectSound('wrong');
           setMessage(`시간 초과! 최종 점수: ${score}점`);
           checkAndSaveBestScore(score);
         }
         return () => clearInterval(timer);
-      }, [isPlaying, isPaused, timeRemaining, levelUpPopup]);
+      }, [isPlaying, isPractice, isPaused, explanation, timeRemaining, levelUpPopup]);
 
       // 레벨업 축하 화면이 끝나면 다음 레벨로 (멈춘 동안에는 넘어가지 않는다)
       useEffect(() => {
@@ -266,7 +321,7 @@
       }, [levelUpPopup, isPaused]);
 
       const handleAnswer = (opt, e) => {
-        if (isPaused || levelUpPopup > 0 || performance.now() < lockedUntilRef.current) return;
+        if (isPaused || explanation || levelUpPopup > 0 || performance.now() < lockedUntilRef.current) return;
         lockedUntilRef.current = performance.now() + INPUT_LOCK_MS;
 
         // 혹시 모를 브라우저 포커스 강제 해제
@@ -275,18 +330,17 @@
         const effectiveLvl = getEffectiveLevel(level);
         let isCorrect = false;
         if (targetTime.type === 'read') {
-          isCorrect = opt === formatTime(targetTime.h, targetTime.m, effectiveLvl);
+          isCorrect = opt.h === targetTime.h && opt.m === targetTime.m;
         } else {
-          isCorrect = opt === targetTime.answer;
+          isCorrect = opt.label === targetTime.answer;
         }
 
         if (isCorrect) {
           playEffectSound('correct');
           const nextScore = score + 1;
           setScore(nextScore);
-          setMessage(""); 
 
-          if (nextScore % 5 === 0) {
+          if (!isPractice && nextScore % 5 === 0) {
             const nextLevel = level + 1; 
             
             if(window.confetti) {
@@ -298,16 +352,20 @@
           } else { generateQuestion(level); }
         } else {
           playEffectSound('wrong');
-          const nextLives = lives - 1;
+          const nextLives = isPractice ? lives : lives - 1;
           setLives(nextLives);
-          
-          if (nextLives <= 0) {
-            setIsPlaying(false); 
-            setMessage(`하트를 모두 썼어요! 최종 점수: ${score}점`);
-            checkAndSaveBestScore(score);
-          } else {
-            setMessage(`앗, 다시 한번 생각해보세요! (하트 ${nextLives}개 남음)`);
-          }
+          setExplanation({ ...explainAnswer(targetTime, opt, effectiveLvl), picked: opt.label, isLast: nextLives <= 0 });
+        }
+      };
+
+      const closeExplanation = () => {
+        if (isPaused || performance.now() < lockedUntilRef.current) return;
+        lockedUntilRef.current = performance.now() + INPUT_LOCK_MS;
+        setExplanation(null);
+        if (explanation.isLast) {
+          setIsPlaying(false);
+          setMessage(`하트를 모두 썼어요! 최종 점수: ${score}점`);
+          checkAndSaveBestScore(score);
         }
       };
 
@@ -316,7 +374,7 @@
       const theme = isPlaying ? levelConfigs[effectiveDisplayLevel] : levelConfigs[1];
       const bgClass = isPlaying || levelUpPopup > 0 ? theme.bgColor : "bg-pink-100";
       
-      const isUrgent = timeRemaining <= 10 && isPlaying;
+      const isUrgent = timeRemaining <= 10 && isPlaying && !isPractice;
       const progressTextColor = isUrgent ? "text-red-600 animate-pulse font-extrabold" : "text-gray-500 font-bold";
       const progressBarColor = isUrgent ? "bg-red-500 animate-pulse" : theme.progressColor;
       const maxTimeForCurrentLevel = getAdjustedTime(level);
@@ -345,7 +403,7 @@
           <div className="floating" style={{bottom:'15%', left:'12%', animationDelay:'2s'}}>🐥</div>
           <div className="floating" style={{bottom:'25%', right:'8%', animationDelay:'1.5s'}}>🦄</div>
 
-          <div className={`game-card play-width ${isPlaying ? "playing" : ""} relative bg-white p-6 md:p-8 rounded-3xl shadow-xl w-full max-w-md z-10 text-center border-4 border-white overflow-hidden`}>
+          <div className={`game-card play-width ${isPlaying ? "playing" : ""} ${explanation ? "explaining" : ""} relative bg-white p-6 md:p-8 rounded-3xl shadow-xl w-full max-w-md z-10 text-center border-4 border-white overflow-hidden`}>
             
             {isPlaying && isPaused && (
               <div className="absolute inset-0 z-[60] flex flex-col items-center justify-center bg-white p-6">
@@ -375,20 +433,32 @@
 
             {!isPlaying ? (
               <div>
-                <div className="text-xl mb-6 text-gray-700 font-bold">{message || "준비되었나요?"}</div>
-                <button onClick={startGame} className="bg-pink-400 text-white px-8 py-4 rounded-full text-xl font-bold hover:bg-pink-500 shadow-md transition w-full active:scale-95">
-                  {message ? "처음부터 다시하기" : "게임 시작"}
+                <div className="title-message text-xl mb-6 text-gray-700 font-bold">{message || "준비되었나요?"}</div>
+                <button onClick={() => startGame()} className="title-start bg-pink-400 text-white px-8 py-4 rounded-full text-xl font-bold hover:bg-pink-500 shadow-md transition w-full active:scale-95">
+                  {message && !isPractice ? "처음부터 다시하기" : "게임 시작"}
                 </button>
+                <div className="title-practice mt-6 pt-4 border-t border-gray-100">
+                  <p className="text-gray-600 font-bold text-sm mb-2">연습하기 <span className="font-normal text-gray-500">(시간 제한과 하트가 없어요)</span></p>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {[1, 2, 3, 4, 5].map(lv => (
+                      <button key={lv} onClick={() => startGame('practice', lv)} aria-label={`레벨 ${lv} 연습하기: ${PRACTICE_LABELS[lv]}`} className={`practice-level rounded-xl py-2 border-2 bg-white font-bold shadow-sm transition active:scale-95 ${levelConfigs[lv].borderColor} ${levelConfigs[lv].titleColor}`}>
+                        <span className="block text-xl leading-6">{lv}</span>
+                        <span className="block text-gray-600 whitespace-nowrap" style={{ fontSize: '11px' }}>{PRACTICE_LABELS[lv]}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             ) : (
               <div>
                 <div className="flex justify-between items-center mb-3">
                   <span className={`px-3 py-1 rounded-full font-bold text-sm shadow-sm transition-colors duration-1000 ${theme.badgeColor}`}>
-                    Level {currentDisplayLevel} {theme.text}
+                    {isPractice ? "연습 " : "Level "}{currentDisplayLevel} {theme.text}
                   </span>
-                  <span className="font-bold text-gray-700 text-lg bg-gray-50 px-3 py-1 rounded-full shadow-sm border border-gray-100">점수: {score}</span>
+                  <span className="font-bold text-gray-700 text-lg bg-gray-50 px-3 py-1 rounded-full shadow-sm border border-gray-100">{isPractice ? "맞힘" : "점수"}: {score}</span>
                 </div>
 
+                {!isPractice && (<React.Fragment>
                 <div className="flex justify-end mb-1 pr-1">
                   <span className={`text-sm ${progressTextColor}`}>
                     ⏱ 남은 시간: {timeRemaining}초
@@ -397,13 +467,12 @@
                 <div className="play-bar w-full bg-gray-100 rounded-full h-3 mb-6 shadow-inner overflow-hidden">
                   <div className={`h-3 rounded-full progress-bar ${progressBarColor}`} style={{ width: `${(timeRemaining / maxTimeForCurrentLevel) * 100}%` }}></div>
                 </div>
-
-                {message && <div className="play-message text-pink-500 font-bold mb-4 animate-bounce">{message}</div>}
+                </React.Fragment>)}
 
                 <div className="play-area">
                 {targetTime.type === 'read' ? (
                   <div className="play-clock play-clock-one flex justify-center mb-8">
-                    <ClockFace h={targetTime.h} m={targetTime.m} size={180} borderColor={theme.borderColor} />
+                    <ClockFace h={targetTime.h} m={targetTime.m} size={180} borderColor={theme.borderColor} focus={explanation ? explanation.focus : "both"} />
                   </div>
                 ) : (
                   <div className="play-clock mb-8">
@@ -416,18 +485,30 @@
                   </div>
                 )}
 
+                {explanation ? (
+                <div className="play-options play-explain mb-6 p-3 rounded-xl bg-amber-50 border-2 border-amber-200 text-left text-sm text-gray-700" role="status">
+                  <p className="text-gray-500 mb-1">고른 답: <span className="line-through">{explanation.picked}</span></p>
+                  {explanation.lines.map((line, i) => <p key={i} className="explain-line font-bold mb-1" style={{ wordBreak: "keep-all" }}>{line}</p>)}
+                  <button onClick={closeExplanation} className="mt-1 w-full bg-pink-400 text-white py-2 rounded-full font-bold hover:bg-pink-500 shadow-sm transition active:scale-95">
+                    {explanation.isLast ? "결과 보기" : "다시 풀어 보기"}
+                  </button>
+                </div>
+                ) : (<React.Fragment>
                 {/* 핵심 수정 영역: key에 questionId를 넣어서 문제가 바뀔 때마다 버튼을 아예 새로 만들게 합니다 */}
                 <div className="play-options grid grid-cols-2 gap-3 mb-6" key={questionId}>
                   {options.map((opt, i) => (
                     <button key={`${questionId}-${i}`} onClick={(e) => handleAnswer(opt, e)} className="bg-gray-50 border-2 border-gray-100 p-3 rounded-xl font-bold text-gray-700 transition focus:outline-none active:bg-gray-200 active:scale-95 text-sm md:text-base shadow-sm lg:hover:bg-gray-100">
-                      {opt}
+                      {opt.label}
                     </button>
                   ))}
                 </div>
+                </React.Fragment>)}
                 </div>
 
                 <div className="play-hearts flex justify-center gap-2 text-2xl pt-2 border-t border-gray-100">
-                  {[1, 2, 3].map(i => (
+                  {isPractice ? (
+                    <button onClick={stopPractice} className="stop-practice px-6 py-1 text-sm font-bold text-gray-600 bg-gray-100 rounded-full border border-gray-200 active:scale-95 transition">그만하기</button>
+                  ) : [1, 2, 3].map(i => (
                     <span key={i} className={`transition-all duration-300 ${i <= lives ? "scale-110" : "grayscale opacity-30 scale-90"}`}>
                       ❤️
                     </span>
