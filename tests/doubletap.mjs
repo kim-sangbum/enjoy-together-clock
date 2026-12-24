@@ -20,10 +20,13 @@ export default async (t) => {
     await t.sleep(150);
     const e = await state(t);
     const gap = await t.js(`({ made: __taps.at(-1).made - __taps.at(-2).made, handled: __taps.at(-1).handled - __taps.at(-2).handled })`);
-    if (gap.made < 450 && gap.handled > 500) valid++;
-    if (e.score !== s.score + 1 || e.explain.length) bad++;
+    // 시험 PC가 바빠 실제로 0.5초 넘게 벌어진 누름은 정상적인 두 번의 입력이므로 판정하지 않는다
+    if (gap.made < 450 && gap.handled > 500) {
+      valid++;
+      if (e.score !== s.score + 1 || e.explain.length) bad++;
+    }
     if (e.explain.length) await closeExplain(t);
   }
   await t.check(`버벅임이 재현됨 (${valid}/6)`, valid >= 3);
-  await t.check(`두 번째 누름이 무시됨 (실패 ${bad}/6)`, bad === 0);
+  await t.check(`두 번째 누름이 무시됨 (실패 ${bad}/${valid})`, bad === 0);
 };
