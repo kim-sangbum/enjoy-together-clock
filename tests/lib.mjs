@@ -13,8 +13,9 @@ export const state = (t) => t.js(`(() => {
     popup: !!document.querySelector('.popup-bounce'), paused: txt.includes('잠깐 멈췄어요'),
     explain: [...document.querySelectorAll('.explain-line')].map((e) => e.innerText),
     lives: document.querySelectorAll('.play-hearts .scale-110').length,
+    hint: [...document.querySelectorAll('.hint-line')].map((e) => e.innerText), hints: document.querySelectorAll('[data-hint-heart=on]').length,
     make: document.querySelector('.make-target')?.innerText.trim() || null,
-    options: [...document.querySelectorAll('.play-options:not(.play-explain):not(.play-make) button')].map((b) => b.innerText.trim()) };
+    options: [...document.querySelectorAll('.play-options:not(.play-explain):not(.play-make):not(.play-hint) button')].map((b) => b.innerText.trim()) };
 })()`);
 export const answerOf = ({ clocks: [a, b], level }) => {
   if (b) { const d = (b.h * 60 + b.m - a.h * 60 - a.m + 720) % 720; return d === 60 ? '1시간' : `${d}분`; }
@@ -48,6 +49,8 @@ export const parseTime = (label) => {
   const [a, b = 0] = label.match(/\d+/g).map(Number);
   return label.endsWith('전') ? { h: ((a + 10) % 12) + 1, m: 60 - b } : { h: a, m: b };
 };
+export const openHint = async (t) => { await t.sleep(LOCK); await t.press('.hint-button'); await t.sleep(80); };
+export const closeHint = async (t) => { await t.sleep(LOCK); await t.press('.play-hint button'); await t.sleep(80); };
 // 바늘을 from도에서 to도까지 호를 따라 끈다. r은 시계 중심에서의 거리(시계판 반지름 50)
 export const drag = async (t, from, to, r) => {
   const b = await t.js(`(() => { const r = document.querySelector('.play-clock svg').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, k: r.width / 100 }; })()`);

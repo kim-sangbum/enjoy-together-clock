@@ -52,7 +52,7 @@ for (const [l, step] of [[1, 30], [2, 5], [3, 1], [4, 1]]) {
 }
 
 // AC13: 모든 시각과 모든 종류의 오답에서 설명이 정답과 맞는지 확인
-const { explainAnswer: explain, explainMake } = new Function(`${cut('const josa', 'const PRACTICE_LABELS')}; return { explainAnswer, explainMake };`)();
+const { explainAnswer: explain, explainMake, giveHint } = new Function(`${cut('const josa', 'const PRACTICE_LABELS')}; return { explainAnswer, explainMake, giveHint };`)();
 let wrong = 0, count = 0;
 const expect = (cond, info) => { count++; if (!cond && wrong++ < 5) console.log('설명 오류', JSON.stringify(info)); };
 for (const lvl of [1, 2, 3, 4]) for (let h = 1; h <= 12; h++) for (let m = lvl === 4 ? 31 : 0; m < 60; m++) {
@@ -83,7 +83,20 @@ for (let m1 = 0; m1 < 60; m1 += 5) for (const d of [10, 15, 20, 30, 40, 45, 50, 
   const e = explain({ type: 'diff', h1: 3, m1, h2: 4, m2: (m1 + d) % 60 }, {}, 5);
   expect(e.lines[1].endsWith(d === 60 ? ' 1시간이에요.' : ` ${d}분이에요.`), e);
 }
-console.log(`설명 ${wrong ? '실패' : '통과'}: ${count}가지 중 오류 ${wrong}`);
+// AC23: 힌트에 정답이 드러나지 않는지 확인. 시가 달라도 문구가 같으면 시를 알려 줄 수 없다
+// 가로 화면에서 넘치지 않게 한 문장은 두 줄(약 45자)을 넘지 않는다
+const hintSafe = (lines) => lines.length === 2 && lines.every((l) => l.length <= 45) && !/정각|시간|\d+\s*시/.test(lines.join(' ')) && !/\d+\s*분/.test(lines.join(' ').replaceAll('60분', ''))
+  && lines.join(' ').match(/\d+/g)?.every((n) => ['5', '60'].includes(n)) !== false;
+for (const type of ['read', 'make']) for (const lvl of [1, 2, 3, 4]) for (let m = lvl === 4 ? 31 : 0; m < 60; m++) {
+  const first = giveHint({ type, h: 1, m }, lvl);
+  expect(hintSafe(first), first);
+  for (let h = 2; h <= 12; h++) expect(giveHint({ type, h, m }, lvl).join() === first.join(), { type, h, m });
+}
+for (let m1 = 0; m1 < 60; m1 += 5) for (const d of [10, 15, 20, 30, 40, 45, 50, 60]) {
+  const lines = giveHint({ type: 'diff', h1: 3, m1, h2: 4, m2: (m1 + d) % 60 }, 5);
+  expect(hintSafe(lines), lines);
+}
+console.log(`설명과 힌트 ${wrong ? '실패' : '통과'}: ${count}가지 중 오류 ${wrong}`);
 for (const [h, m, l] of [[8, 30, 1], [9, 0, 1], [10, 23, 3], [12, 3, 3], [8, 50, 4]]) console.log('  예:', explain({ type: 'read', h, m }, { h: 0, m: -1 }, l).lines.join(' '));
 console.log('  예:', explain({ type: 'diff', h1: 2, m1: 50, h2: 3, m2: 30 }, {}, 5).lines.join(' '));
 process.exit(ok && !wrong ? 0 : 1);
