@@ -2,7 +2,7 @@
 
 가족 가훈인 **"Enjoy Together"**를 바탕으로, 아이가 시계 보는 법과 시간의 흐름을 재미있게 배울 수 있도록 직접 제작한 모바일 친화적 교육용 웹 게임입니다.
 
-🚀 **[게임 플레이하기 (Live Demo)](https://willowy-treacle-84e43b.netlify.app/)**
+🚀 **[게임 플레이하기 (Live Demo)](https://kim-sangbum.github.io/enjoy-together-clock/)**
 
 <img width="799" height="1081" alt="image" src="https://github.com/user-attachments/assets/69c51ac8-78c8-4393-a225-4e27ceedd602" />
 
@@ -37,10 +37,10 @@
 * **Frontend**: React 18 (CDN)
 * **Styling**: Tailwind CSS (CDN)
 * **Compiler**: Babel Standalone
-* **Deployment**: Netlify Drop (Drag & Drop 배포)
+* **Deployment**: GitHub Pages (`main` 브랜치에 푸시하면 GitHub Actions가 자동 배포)
 
 ## 📱 모바일 앱처럼 사용하는 방법
 이 게임은 모바일 웹(Web App) 환경에 최적화되어 있습니다.
-1. 스마트폰 브라우저(Safari, Chrome 등)에서 [접속 URL](https://willowy-treacle-84e43b.netlify.app/)을 엽니다.
+1. 스마트폰 브라우저(Safari, Chrome 등)에서 [접속 URL](https://kim-sangbum.github.io/enjoy-together-clock/)을 엽니다.
 2. 브라우저 메뉴에서 **'홈 화면에 추가(Add to Home Screen)'**를 선택합니다.
 3. 바탕화면에 생성된 아이콘을 누르면 주소창 없이 전체화면 단독 앱처럼 즐길 수 있습니다.
