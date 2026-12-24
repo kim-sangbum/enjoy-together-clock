@@ -49,7 +49,8 @@
       #root .explaining .play-hearts { display: none; }
       #root .game-card:not(.playing) { padding: 12px 24px; }
       #root .game-card:not(.playing) .game-title { font-size: 1.5rem; line-height: 1.75rem; }
-      #root .game-card:not(.playing) .game-subtitle { margin-bottom: 8px; }
+      #root .game-card:not(.playing) .game-title { margin-bottom: 0; }
+      #root .game-card:not(.playing) .game-subtitle { display: none; }
       #root .title-message { margin-bottom: 8px; font-size: 1rem; }
       #root .title-start { padding-top: 8px; padding-bottom: 8px; }
       #root .title-practice { margin-top: 8px; padding-top: 8px; }
@@ -62,8 +63,8 @@
     const { useState, useEffect, useRef } = React;
 
     // 숫자는 회전시키지 않고 자리만 옮겨 똑바로 세운다 (6이 9로 보이지 않게)
-    const ClockFace = ({ h, m, size = 180, borderColor = "border-gray-100", focus = "both" }) => (
-      <svg width={size} height={size} viewBox="0 0 100 100" className={`bg-white rounded-full shadow-inner border-4 transition-colors duration-1000 ${borderColor}`}>
+    const ClockFace = ({ h, m, size = 180, borderColor = "border-gray-100", focus = "both", onTurnKey, svgProps }) => (
+      <svg {...svgProps} width={size} height={size} viewBox="0 0 100 100" className={`bg-white rounded-full shadow-inner border-4 transition-colors duration-1000 ${borderColor}`}>
         <circle cx="50" cy="50" r="48" fill="white" />
         {[...Array(60)].map((_, i) => (
           <line key={i} data-tick="" x1="50" y1="2" x2="50" y2={i % 5 === 0 ? 7 : 5} stroke={i % 5 === 0 ? "#4B5563" : "#9CA3AF"} strokeWidth={i % 5 === 0 ? 1.4 : 0.7} transform={`rotate(${i * 6}, 50, 50)`} />
@@ -79,8 +80,85 @@
           );
         })}
         <circle cx="50" cy="50" r="4" fill="#F472B6" />
+        {onTurnKey && [["hour", "짧은바늘", 28, (h % 12) * 30 + m * 0.5, "#374151"], ["minute", "긴바늘", 6, m * 6, "#EC4899"]].map(([hand, name, y, angle, color]) => (
+          <circle key={hand} data-knob={hand} cx="50" cy={y} r={hand === "hour" ? 4.5 : 3.5} fill={color} stroke="white" strokeWidth="1.2" transform={`rotate(${angle}, 50, 50)`}
+            tabIndex="0" role="slider" aria-label={name} aria-valuemin={hand === "hour" ? 1 : 0} aria-valuemax={hand === "hour" ? 12 : 59} aria-valuenow={hand === "hour" ? h : m} onKeyDown={(e) => onTurnKey(hand, e)} />
+        ))}
       </svg>
     );
+
+    // 바늘을 끌어 돌리는 시계. 시각은 12시부터 센 분(0~719)으로 계산해, 긴바늘이 12를 지나면 시도 함께 바뀐다.
+    const MovableClock = ({ h, m, step, onChange, ...faceProps }) => {
+      const dragRef = useRef(null); // { id, hand, total } total은 단위로 맞추기 전의 값
+      const svgRef = useRef(null);
+      const total = (h % 12) * 60 + m;
+
+      // 바늘을 빠르게 돌리고 손을 떼면 브라우저가 화면 튕기기로 보고 바로 다음 누름(정답 버튼)을 삼킨다.
+      // 시계 위에서는 기본 터치 동작을 끈다. React의 onTouchStart는 passive라 직접 등록해야 한다.
+      useEffect(() => {
+        const svg = svgRef.current;
+        const stopGesture = (e) => e.preventDefault();
+        svg.addEventListener('touchstart', stopGesture, { passive: false });
+        return () => svg.removeEventListener('touchstart', stopGesture);
+      }, []);
+
+      const setTotal = (value) => {
+        const snapped = (((Math.round(value / step) * step) % 720) + 720) % 720;
+        onChange({ h: Math.floor(snapped / 60) || 12, m: snapped % 60 });
+      };
+
+      // 누른 곳을 시계 중심 기준의 거리(시계판 반지름 50)와 각도(12시가 0도)로 바꾼다
+      const locate = (e) => {
+        const box = e.currentTarget.getBoundingClientRect();
+        const x = ((e.clientX - box.left) / box.width) * 100 - 50;
+        const y = ((e.clientY - box.top) / box.height) * 100 - 50;
+        return { x, y, r: Math.hypot(x, y), angle: ((Math.atan2(x, -y) * 180) / Math.PI + 360) % 360 };
+      };
+
+      const distanceToHand = (p, handAngle, length) => {
+        const rad = (handAngle * Math.PI) / 180;
+        const along = Math.max(0, Math.min(length, p.x * Math.sin(rad) - p.y * Math.cos(rad)));
+        return Math.hypot(p.x - along * Math.sin(rad), p.y + along * Math.cos(rad));
+      };
+
+      const startDrag = (e) => {
+        if (dragRef.current) return; // 두 번째 손가락은 무시
+        const p = locate(e);
+        const toHour = distanceToHand(p, total * 0.5, 22), toMinute = distanceToHand(p, m * 6, 42);
+        // 두 바늘이 겹쳐 거리가 비슷하면 바깥쪽은 긴바늘, 안쪽은 짧은바늘로 본다
+        const hand = Math.abs(toHour - toMinute) < 2 ? (p.r > 27 ? 'minute' : 'hour') : toHour < toMinute ? 'hour' : 'minute';
+        dragRef.current = { id: e.pointerId, hand, total };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      };
+
+      const moveDrag = (e) => {
+        const drag = dragRef.current;
+        if (!drag || drag.id !== e.pointerId) return;
+        const p = locate(e);
+        if (p.r < 8) return; // 중심 가까이에서는 각도가 크게 튄다
+        if (drag.hand === 'minute') {
+          const turned = ((p.angle / 6 - (drag.total % 60) + 90) % 60) - 30; // 가까운 쪽으로 움직인 분 (-30~30)
+          drag.total = (drag.total + turned + 720) % 720;
+          setTotal(drag.total);
+        } else {
+          setTotal((Math.round((p.angle - m * 0.5) / 30) * 60) + m);
+        }
+      };
+
+      const endDrag = (e) => { if (dragRef.current && dragRef.current.id === e.pointerId) dragRef.current = null; };
+
+      const turnByKey = (hand, e) => {
+        const dir = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+        if (!dir) return;
+        e.preventDefault();
+        setTotal(total + dir * (hand === 'hour' ? 60 : step));
+      };
+
+      return <ClockFace {...faceProps} h={h} m={m} onTurnKey={turnByKey} svgProps={{
+        ref: svgRef, onPointerDown: startDrag, onPointerMove: moveDrag, onPointerUp: endDrag, onPointerCancel: endDrag,
+        style: { touchAction: 'none', cursor: 'grab' }
+      }} />;
+    };
 
     const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
 
@@ -131,6 +209,28 @@
       return { focus: lines.length === 2 ? 'both' : picked.h !== h ? 'hour' : 'minute', lines };
     };
 
+    // 바늘 돌리기에서 틀린 바늘만 골라, 만들 시각이면 바늘이 어디 있어야 하는지 설명한다
+    const explainMake = ({ h, m }, made, effectiveLvl) => {
+      const nextH = (h % 12) + 1;
+      const isBefore = effectiveLvl === 4 && m > 30;
+      const lines = [];
+
+      if (made.h !== h) {
+        if (m === 0) lines.push(`${h}시 정각이면 짧은바늘이 ${josa(h, '을', '를')} 가리켜야 해요.`);
+        else if (isBefore) lines.push(`아직 ${nextH}시가 안 됐으니 짧은바늘이 ${josa(h, '과', '와')} ${nextH} 사이에 있어야 해요.`);
+        else lines.push(`${h}시가 지났으니 짧은바늘이 ${josa(h, '과', '와')} ${nextH} 사이에 있어야 해요.`);
+      }
+      if (made.m !== m) {
+        const passed = Math.floor(m / 5), extra = m % 5;
+        if (m === 0) lines.push("'정각'이면 긴바늘이 12를 가리켜야 해요.");
+        else if (isBefore) lines.push(`${60 - m}분 전이면 긴바늘이 12까지 작은 눈금 ${60 - m}칸을 남겨야 해요.`);
+        else if (extra === 0) lines.push(`숫자 한 칸은 5분이니까, ${m}분이면 긴바늘이 ${josa(passed, '을', '를')} 가리켜야 해요.`);
+        else if (passed === 0) lines.push(`${m}분이면 긴바늘이 12에서 작은 눈금 ${m}칸을 더 가야 해요.`);
+        else lines.push(`${m}분이면 긴바늘이 ${passed}(${passed * 5}분)에서 작은 눈금 ${extra}칸을 더 가야 해요.`);
+      }
+      return { focus: lines.length === 2 ? 'both' : made.h !== h ? 'hour' : 'minute', lines };
+    };
+
     const PRACTICE_LABELS = { 1: "30분", 2: "5분", 3: "1분", 4: "~분 전", 5: "시간 차이" };
 
     const INPUT_LOCK_MS = 500; // 빠르게 두 번 눌러 다음 문제까지 눌리는 것을 막는 시간
@@ -153,6 +253,8 @@
       const [mode, setMode] = useState('game'); // 'game' 또는 'practice'(시간·하트·레벨 상승 없음)
       const [explanation, setExplanation] = useState(null); // 오답 설명 { focus, lines, picked, isLast }
       const isPractice = mode === 'practice';
+      const [practiceKind, setPracticeKind] = useState('read'); // 연습 종류: 'read'(시계 읽기) 또는 'make'(바늘 돌리기)
+      const [hands, setHands] = useState({ h: 12, m: 0 }); // 바늘 돌리기 문제에서 아이가 만든 시각
       const lastQuestionRef = useRef("");
       const lockedUntilRef = useRef(0);
 
@@ -223,7 +325,7 @@
         return `${displayH}시 ${m}분`;
       };
 
-      const createQuestion = (effectiveLvl) => {
+      const createQuestion = (effectiveLvl, isMake) => {
         const conf = levelConfigs[effectiveLvl];
 
         if (conf.type === 'read') {
@@ -232,6 +334,7 @@
 
           const h = Math.floor(Math.random() * 12) + 1;
           const m = pickOne(minutes);
+          if (isMake) return { target: { type: 'make', h, m }, options: [] };
           // 보기는 {정답 시, 앞이나 뒤 시} x {정답 분, 다른 분}. 시와 분을 모두 봐야만 맞힐 수 있다.
           const otherH = pickOne([(h % 12) + 1, ((h + 10) % 12) + 1]);
           const otherM = pickOne(minutes.filter(min => min !== m));
@@ -254,20 +357,22 @@
         return { target: { type: 'diff', h1, m1, h2, m2, answer }, options: [answer, ...wrongs].map(label => ({ label })) };
       };
 
-      const generateQuestion = (currentLevel) => {
+      const generateQuestion = (currentLevel, isMake = false) => {
         // 문제 고유 번호를 1 증가시켜 버튼 컴포넌트를 완전히 새로고침(잔상 제거)
         setQuestionId(prev => prev + 1);
 
         const effectiveLvl = getEffectiveLevel(currentLevel);
         let question, key;
         do {
-          question = createQuestion(effectiveLvl);
+          question = createQuestion(effectiveLvl, isMake);
           key = JSON.stringify(question.target);
         } while (key === lastQuestionRef.current); // 바로 앞과 같은 문제는 다시 뽑는다
         lastQuestionRef.current = key;
 
         setTargetTime(question.target);
         setOptions(shuffle(question.options));
+        // 두 바늘이 겹치지 않는 정각에서 시작하고, 처음부터 시가 맞아 있지 않게 한다
+        if (isMake) setHands({ h: pickOne([2, 3, 4, 5, 6, 7, 8, 9, 10].filter(hour => hour !== question.target.h)), m: 0 });
       };
 
       const checkAndSaveBestScore = (finalScore) => {
@@ -286,7 +391,7 @@
         setMode(nextMode); setExplanation(null);
         setLevel(startLevel); setScore(0); setLives(3); setIsPlaying(true); setLevelUpPopup(0); setIsPaused(false);
         setTimeRemaining(getAdjustedTime(startLevel));
-        generateQuestion(startLevel); setMessage("");
+        generateQuestion(startLevel, nextMode === 'practice' && practiceKind === 'make'); setMessage("");
       };
 
       const stopPractice = () => {
@@ -332,10 +437,10 @@
 
         const effectiveLvl = getEffectiveLevel(level);
         let isCorrect = false;
-        if (targetTime.type === 'read') {
-          isCorrect = opt.h === targetTime.h && opt.m === targetTime.m;
-        } else {
+        if (targetTime.type === 'diff') {
           isCorrect = opt.label === targetTime.answer;
+        } else {
+          isCorrect = opt.h === targetTime.h && opt.m === targetTime.m;
         }
 
         if (isCorrect) {
@@ -352,12 +457,16 @@
 
             playEffectSound('levelup');
             setLevelUpPopup(nextLevel);
-          } else { generateQuestion(level); }
+          } else {
+            // 게임에서는 레벨 1~4의 마지막(5번째) 문제가 바늘 돌리기다
+            generateQuestion(level, isPractice ? practiceKind === 'make' : nextScore % 5 === 4 && effectiveLvl <= 4);
+          }
         } else {
           playEffectSound('wrong');
           const nextLives = isPractice ? lives : lives - 1;
           setLives(nextLives);
-          setExplanation({ ...explainAnswer(targetTime, opt, effectiveLvl), picked: opt.label, isLast: nextLives <= 0 });
+          const explain = targetTime.type === 'make' ? explainMake : explainAnswer;
+          setExplanation({ ...explain(targetTime, opt, effectiveLvl), picked: opt.label, isLast: nextLives <= 0 });
         }
       };
 
@@ -442,8 +551,13 @@
                 </button>
                 <div className="title-practice mt-6 pt-4 border-t border-gray-100">
                   <p className="text-gray-600 font-bold text-sm mb-2">연습하기 <span className="font-normal text-gray-500">(시간 제한과 하트가 없어요)</span></p>
-                  <div className="grid grid-cols-5 gap-1.5">
-                    {[1, 2, 3, 4, 5].map(lv => (
+                  <div className="flex gap-1 p-1 mb-2 bg-gray-100 rounded-full">
+                    {[["read", "👀 시계 읽기"], ["make", "👆 바늘 돌리기"]].map(([kind, name]) => (
+                      <button key={kind} onClick={() => setPracticeKind(kind)} aria-pressed={practiceKind === kind} className={`practice-kind flex-1 py-1 rounded-full text-sm font-bold transition ${practiceKind === kind ? "bg-white text-pink-600 shadow-sm" : "text-gray-500"}`}>{name}</button>
+                    ))}
+                  </div>
+                  <div className={`grid gap-1.5 ${practiceKind === 'make' ? "grid-cols-4" : "grid-cols-5"}`}>
+                    {(practiceKind === 'make' ? [1, 2, 3, 4] : [1, 2, 3, 4, 5]).map(lv => (
                       <button key={lv} onClick={() => startGame('practice', lv)} aria-label={`레벨 ${lv} 연습하기: ${PRACTICE_LABELS[lv]}`} className={`practice-level rounded-xl py-2 border-2 bg-white font-bold shadow-sm transition active:scale-95 ${levelConfigs[lv].borderColor} ${levelConfigs[lv].titleColor}`}>
                         <span className="block text-xl leading-6">{lv}</span>
                         <span className="block text-gray-600 whitespace-nowrap" style={{ fontSize: '11px' }}>{PRACTICE_LABELS[lv]}</span>
@@ -473,7 +587,13 @@
                 </React.Fragment>)}
 
                 <div className="play-area">
-                {targetTime.type === 'read' ? (
+                {targetTime.type === 'make' ? (
+                  <div className="play-clock play-clock-one flex justify-center mb-8">
+                    {explanation
+                      ? <ClockFace h={hands.h} m={hands.m} size={190} borderColor={theme.borderColor} focus={explanation.focus} />
+                      : <MovableClock key={questionId} h={hands.h} m={hands.m} step={theme.minStep} onChange={setHands} size={190} borderColor={theme.borderColor} />}
+                  </div>
+                ) : targetTime.type === 'read' ? (
                   <div className="play-clock play-clock-one flex justify-center mb-8">
                     <ClockFace h={targetTime.h} m={targetTime.m} size={180} borderColor={theme.borderColor} focus={explanation ? explanation.focus : "both"} />
                   </div>
@@ -490,11 +610,16 @@
 
                 {explanation ? (
                 <div className="play-options play-explain mb-6 p-3 rounded-xl bg-amber-50 border-2 border-amber-200 text-left text-sm text-gray-700" role="status">
-                  <p className="text-gray-500 mb-1">고른 답: <span className="line-through">{explanation.picked}</span></p>
+                  <p className="text-gray-500 mb-1">{targetTime.type === 'make' ? "만든 시각" : "고른 답"}: <span className="line-through">{explanation.picked}</span></p>
                   {explanation.lines.map((line, i) => <p key={i} className="explain-line font-bold mb-1" style={{ wordBreak: "keep-all" }}>{line}</p>)}
                   <button onClick={closeExplanation} className="mt-1 w-full bg-pink-400 text-white py-2 rounded-full font-bold hover:bg-pink-500 shadow-sm transition active:scale-95">
                     {explanation.isLast ? "결과 보기" : "다시 풀어 보기"}
                   </button>
+                </div>
+                ) : targetTime.type === 'make' ? (
+                <div className="play-options play-make mb-6" key={questionId}>
+                  <p className="text-sm font-bold text-gray-600 mb-2">이 시각이 되도록 바늘을 돌려 보세요 <span className={`make-target block text-2xl font-extrabold ${theme.titleColor}`}>{formatTime(targetTime.h, targetTime.m, effectiveDisplayLevel)}</span></p>
+                  <button onClick={(e) => handleAnswer({ ...hands, label: formatTime(hands.h, hands.m, effectiveDisplayLevel) }, e)} className="w-full bg-pink-400 text-white py-2 rounded-full font-bold hover:bg-pink-500 shadow-sm transition active:scale-95">다 맞췄어요!</button>
                 </div>
                 ) : (<React.Fragment>
                 {/* 핵심 수정 영역: key에 questionId를 넣어서 문제가 바뀔 때마다 버튼을 아예 새로 만들게 합니다 */}

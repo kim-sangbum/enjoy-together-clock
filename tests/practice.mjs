@@ -1,7 +1,7 @@
 // 연습 모드 시험 (AC3, AC11, AC15, AC16)
 import { state, choose, closeExplain, sizeTools } from './lib.mjs';
 
-const titleFits = (t) => t.js(`[...document.querySelectorAll('.game-card button')].length === 6 && [...document.querySelectorAll('.game-card button')].every((e) => {
+const titleFits = (t) => t.js(`[...document.querySelectorAll('.game-card button')].length === 8 && [...document.querySelectorAll('.game-card button')].every((e) => {
   const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && e.scrollWidth <= e.clientWidth; })`);
 const best = (t) => t.js(`localStorage.getItem('enjoyClockBestScore')`);
 

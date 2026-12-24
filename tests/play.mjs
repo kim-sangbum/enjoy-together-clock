@@ -52,20 +52,24 @@ export default async (t) => {
   const p3 = await state(t);
   await t.check('AC4 이어서 하면 시간이 다시 흐름', !p3.paused && p3.time < p2.time && p3.time >= p2.time - 2 && p3.score === p2.score);
 
-  // AC9: 레벨 6까지
+  // AC9, AC17: 레벨 6까지
+  const makeWrong = [];
   for (let guard = 0; guard < 40; guard++) {
     s = await state(t);
     if (s.score >= 26) break;
     const before = s.level;
+    if (!!s.make !== (s.score % 5 === 4 && before % 5 !== 0)) makeWrong.push([before, s.score]);
+    if (s.make && before === 1) await checkSizes('게임바늘');
     await choose(t, true);
     s = await state(t);
     if (s.popup) {
       if (before === 1) {
-        await t.shot('levelup', '레벨업');
-        await hide(t, true); await t.sleep(3000); await hide(t, false);
+        await hide(t, true); // 화면이 2.5초 만에 사라지므로 먼저 멈춘다
+        await t.sleep(3000); await hide(t, false);
         const h = await state(t);
         await t.check('AC4 레벨업 중에도 멈춤', h.paused && h.popup);
         await t.press('.game-card button');
+        await t.shot('levelup', '레벨업');
       }
       await t.waitFor(`!document.querySelector('.popup-bounce')`);
       s = await state(t);
@@ -76,6 +80,7 @@ export default async (t) => {
       if (s.level === 5) await checkSizes('레벨5');
     }
   }
+  await t.check('AC17 레벨 1~4의 5번째 문제만 바늘 돌리기', makeWrong.length === 0);
   await t.check('AC9 점수 26점 도달', s.score === 26 && s.lives === 2);
 
   await choose(t, false); await closeExplain(t);

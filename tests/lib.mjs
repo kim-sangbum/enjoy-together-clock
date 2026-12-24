@@ -13,7 +13,8 @@ export const state = (t) => t.js(`(() => {
     popup: !!document.querySelector('.popup-bounce'), paused: txt.includes('잠깐 멈췄어요'),
     explain: [...document.querySelectorAll('.explain-line')].map((e) => e.innerText),
     lives: document.querySelectorAll('.play-hearts .scale-110').length,
-    options: [...document.querySelectorAll('.play-options:not(.play-explain) button')].map((b) => b.innerText.trim()) };
+    make: document.querySelector('.make-target')?.innerText.trim() || null,
+    options: [...document.querySelectorAll('.play-options:not(.play-explain):not(.play-make) button')].map((b) => b.innerText.trim()) };
 })()`);
 export const answerOf = ({ clocks: [a, b], level }) => {
   if (b) { const d = (b.h * 60 + b.m - a.h * 60 - a.m + 720) % 720; return d === 60 ? '1시간' : `${d}분`; }
@@ -26,6 +27,13 @@ export const LOCK = 560;
 export const choose = async (t, right) => {
   await t.sleep(LOCK);
   const s = await state(t);
+  if (s.make) { // 바늘 돌리기 문제: 바늘을 끌어 맞춘다 (틀릴 때는 시를 하나 더 간다)
+    const want = parseTime(s.make);
+    await turnTo(t, right ? want : { h: (want.h % 12) + 1, m: want.m });
+    await t.press('.play-make button');
+    await t.sleep(60);
+    return;
+  }
   const i = s.options.findIndex((o) => (o === answerOf(s)) === right);
   if (i < 0) throw new Error('보기를 찾지 못함: ' + JSON.stringify(s));
   await t.press(nth(i));
@@ -36,6 +44,32 @@ export const fits = (t) => t.js(`[...document.querySelectorAll('.play-options bu
   return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && r.bottom <= c.bottom && r.right <= c.right; })`);
 
 export const closeExplain = async (t) => { await t.sleep(LOCK); await t.press('.play-explain button'); await t.sleep(60); };
+export const parseTime = (label) => {
+  const [a, b = 0] = label.match(/\d+/g).map(Number);
+  return label.endsWith('전') ? { h: ((a + 10) % 12) + 1, m: 60 - b } : { h: a, m: b };
+};
+// 바늘을 from도에서 to도까지 호를 따라 끈다. r은 시계 중심에서의 거리(시계판 반지름 50)
+export const drag = async (t, from, to, r) => {
+  const b = await t.js(`(() => { const r = document.querySelector('.play-clock svg').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, k: r.width / 100 }; })()`);
+  const at = (deg) => ({ x: b.x + Math.sin((deg * Math.PI) / 180) * r * b.k, y: b.y - Math.cos((deg * Math.PI) / 180) * r * b.k });
+  const steps = Math.max(2, Math.ceil(Math.abs(to - from) / 20));
+  const send = (kind, p) => t.device.touch
+    ? t.cdp.send('Input.dispatchTouchEvent', { type: { down: 'touchStart', move: 'touchMove', up: 'touchEnd' }[kind], touchPoints: kind === 'up' ? [] : [{ ...p, id: 1 }] })
+    : t.cdp.send('Input.dispatchMouseEvent', { type: { down: 'mousePressed', move: 'mouseMoved', up: 'mouseReleased' }[kind], ...p, button: 'left', buttons: kind === 'up' ? 0 : 1, clickCount: 1 });
+  await send('down', at(from));
+  for (let i = 1; i <= steps; i++) await send('move', at(from + ((to - from) * i) / steps));
+  await send('up', at(to));
+  await t.sleep(40);
+};
+const near = (d) => ((d % 360) + 540) % 360 - 180;
+// 긴바늘을 먼저 맞추고 짧은바늘을 맞춘다
+export const turnTo = async (t, { h, m }) => {
+  let [c] = (await state(t)).clocks;
+  if (c.m !== m) await drag(t, c.m * 6, c.m * 6 + near((m - c.m) * 6), 40);
+  [c] = (await state(t)).clocks;
+  const at = (c.h % 12) * 30 + c.m * 0.5;
+  if (c.h !== h) await drag(t, at, at + near((h - c.h) * 30), 20);
+};
 // 가려진 화면 흉내: 헤드리스에서는 창을 가릴 수 없다
 export const hide = async (t, hidden) => {
   await t.js(`Object.defineProperty(document, 'hidden', { configurable: true, get: () => ${hidden} }); document.dispatchEvent(new Event('visibilitychange')); 1`);

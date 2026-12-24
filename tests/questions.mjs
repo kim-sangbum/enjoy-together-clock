@@ -3,10 +3,10 @@ import fs from 'node:fs';
 const src = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
 const run = new Function(`let T, O; const lastQuestionRef = { current: '' };
-  const setQuestionId = () => {}, setTargetTime = (x) => (T = x), setOptions = (x) => (O = x.map((o) => o.label));
+  let H; const setHands = (x) => (H = x); const setQuestionId = () => {}, setTargetTime = (x) => (T = x), setOptions = (x) => (O = x.map((o) => o.label));
   ${cut('const pickOne', 'const INPUT_LOCK_MS')}
   ${cut('const levelConfigs', 'const checkAndSaveBestScore')}
-  return (l) => { generateQuestion(l); return { T, O, ans: T.type === 'diff' ? T.answer : formatTime(T.h, T.m, getEffectiveLevel(l)), formatTime }; };`)();
+  return (l, isMake) => { generateQuestion(l, isMake); return { T, H, O, ans: T.type === 'diff' ? T.answer : formatTime(T.h, T.m, getEffectiveLevel(l)), formatTime }; };`)();
 const N = 100000;
 let ok = true;
 for (let l = 1; l <= 5; l++) {
@@ -39,8 +39,20 @@ for (let l = 1; l <= 5; l++) {
   console.log(`레벨 ${l} ${pass ? '통과' : '실패'} 정답자리 ${pos.map(pct).join('/')}% 앞선시 ${pct(earlier)}% 분전 ${pct(before)}% 반복 ${repeat} 잘못된보기 ${bad}`);
 }
 
+// 바늘 돌리기 출제: 단위에 맞는 시각만 나오고, 시작 바늘이 정답이 아니며, 같은 문제가 연달아 나오지 않는다
+for (const [l, step] of [[1, 30], [2, 5], [3, 1], [4, 1]]) {
+  let bad = 0, prev = '';
+  for (let i = 0; i < 20000; i++) {
+    const { T, H } = run(l, true), key = JSON.stringify(T);
+    if (T.type !== 'make' || T.m % step || (l === 4 && T.m < 31) || H.h === T.h || H.m !== 0 || H.h < 2 || H.h > 10 || key === prev) bad++;
+    prev = key;
+  }
+  ok &&= bad === 0;
+  console.log(`바늘 돌리기 레벨 ${l} ${bad ? '실패' : '통과'}: 잘못된 문제 ${bad}`);
+}
+
 // AC13: 모든 시각과 모든 종류의 오답에서 설명이 정답과 맞는지 확인
-const explain = new Function(`${cut('const josa', 'const PRACTICE_LABELS')}; return explainAnswer;`)();
+const { explainAnswer: explain, explainMake } = new Function(`${cut('const josa', 'const PRACTICE_LABELS')}; return { explainAnswer, explainMake };`)();
 let wrong = 0, count = 0;
 const expect = (cond, info) => { count++; if (!cond && wrong++ < 5) console.log('설명 오류', JSON.stringify(info)); };
 for (const lvl of [1, 2, 3, 4]) for (let h = 1; h <= 12; h++) for (let m = lvl === 4 ? 31 : 0; m < 60; m++) {
@@ -53,6 +65,19 @@ for (const lvl of [1, 2, 3, 4]) for (let h = 1; h <= 12; h++) for (let m = lvl =
   expect(a.focus === 'hour' && a.lines.length === 1 && a.lines[0].endsWith(hourText), a);
   expect(b.focus === 'minute' && b.lines.length === 1 && b.lines[0].endsWith(minText), b);
   expect(c.focus === 'both' && c.lines.length === 2 && c.lines[0] === a.lines[0] && c.lines[1] === b.lines[0], c);
+}
+// AC20: 바늘 돌리기 설명도 모든 시각에서 바늘 위치가 맞는지 확인
+for (const lvl of [1, 2, 3, 4]) for (let h = 1; h <= 12; h++) for (let m = lvl === 4 ? 31 : 0; m < 60; m++) {
+  const next = (h % 12) + 1, target = { type: 'make', h, m }, otherM = m === 59 ? 58 : m + 1;
+  const a = explainMake(target, { h: next, m }, lvl), b = explainMake(target, { h, m: otherM }, lvl), c = explainMake(target, { h: next, m: otherM }, lvl);
+  const nums = (s) => s.match(/\d+/g).map(Number);
+  const hourAt = nums(a.lines[0].slice(a.lines[0].indexOf('짧은바늘')));
+  expect(a.focus === 'hour' && a.lines.length === 1 && hourAt.join() === (m === 0 ? [h] : [h, next]).join(), a);
+  // 설명에 적힌 긴바늘 위치를 분으로 되돌려 정답과 비교한다
+  const minAt = nums(b.lines[0].slice(b.lines[0].indexOf('긴바늘')));
+  const back = b.lines[0].includes('남겨야') ? 60 - minAt[1] : b.lines[0].includes('가리켜야') ? (minAt[0] % 12) * 5 : minAt.length === 3 ? minAt[0] * 5 + minAt[2] : minAt[1];
+  expect(b.focus === 'minute' && b.lines.length === 1 && back === m, b);
+  expect(c.focus === 'both' && c.lines[0] === a.lines[0] && c.lines[1] === b.lines[0], c);
 }
 for (let m1 = 0; m1 < 60; m1 += 5) for (const d of [10, 15, 20, 30, 40, 45, 50, 60]) {
   const e = explain({ type: 'diff', h1: 3, m1, h2: 4, m2: (m1 + d) % 60 }, {}, 5);
