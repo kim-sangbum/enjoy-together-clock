@@ -1,0 +1,14 @@
+{
+  "name": "Enjoy Together 시계 게임",
+  "short_name": "시계 게임",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fce7f3",
+  "theme_color": "#fce7f3",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
