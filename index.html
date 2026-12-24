@@ -320,8 +320,11 @@
         return () => clearTimeout(timer);
       }, [levelUpPopup, isPaused]);
 
+      // 처리한 때가 아니라 실제로 누른 때(e.timeStamp)로 판단한다. 기기가 버벅여 두 번째 누름이 늦게 처리돼도 막기 위함
+      const isLocked = (e) => e.timeStamp < lockedUntilRef.current;
+
       const handleAnswer = (opt, e) => {
-        if (isPaused || explanation || levelUpPopup > 0 || performance.now() < lockedUntilRef.current) return;
+        if (isPaused || explanation || levelUpPopup > 0 || isLocked(e)) return;
         lockedUntilRef.current = performance.now() + INPUT_LOCK_MS;
 
         // 혹시 모를 브라우저 포커스 강제 해제
@@ -358,8 +361,8 @@
         }
       };
 
-      const closeExplanation = () => {
-        if (isPaused || performance.now() < lockedUntilRef.current) return;
+      const closeExplanation = (e) => {
+        if (isPaused || isLocked(e)) return;
         lockedUntilRef.current = performance.now() + INPUT_LOCK_MS;
         setExplanation(null);
         if (explanation.isLast) {

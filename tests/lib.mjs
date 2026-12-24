@@ -55,3 +55,15 @@ export const sizeTools = (t) => {
 
   return { device, checkSizes };
 };
+// 같은 자리를 짧은 간격으로 두 번 누르기. 앞 입력의 응답을 기다리면 간격이 벌어지므로 기다리지 않고 보낸다
+export const doubleTap = async (t, sel) => {
+  const p = await t.js(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  const sent = [];
+  for (let n = 0; n < 2; n++) {
+    sent.push(t.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y, id: 1 }] }));
+    await t.sleep(40);
+    sent.push(t.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }));
+    await t.sleep(80);
+  }
+  await Promise.all(sent);
+};

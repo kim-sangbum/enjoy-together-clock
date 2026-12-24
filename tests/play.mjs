@@ -1,5 +1,5 @@
 // 실제 게임 시험 (AC1~AC4, AC6, AC8~AC12, AC14)
-import { START, LOCK, state, answerOf, nth, choose, closeExplain, hide, sizeTools } from './lib.mjs';
+import { START, LOCK, state, answerOf, nth, choose, closeExplain, doubleTap, hide, sizeTools } from './lib.mjs';
 
 export default async (t) => {
   const { device, checkSizes } = sizeTools(t);
@@ -32,10 +32,12 @@ export default async (t) => {
   await t.sleep(LOCK);
   s = await state(t);
   const i = s.options.indexOf(answerOf(s));
-  await t.press(nth(i)); await t.press(nth(i));
+  await t.js(`window.__taps = []; window.addEventListener('click', (e) => __taps.push(e.timeStamp), true); 1`);
+  await doubleTap(t, nth(i));
   await t.sleep(100);
   const s2 = await state(t);
-  await t.check('AC8 두 번 눌러도 1점, 하트 그대로', s2.score === 1 && s2.lives === 2);
+  const gap = Math.round(await t.js(`__taps[1] - __taps[0]`));
+  await t.check(`AC8 두 번(${gap}ms 간격) 눌러도 1점, 하트 그대로`, s2.score === 1 && s2.lives === 2);
 
   // AC4
   await hide(t, true);
