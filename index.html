@@ -36,17 +36,36 @@
       #root .playing .play-bar { margin-bottom: 12px; }
       #root .playing .play-clock, #root .playing .play-options { margin-bottom: 12px; }
     }
-    /* 가로로 든 휴대폰: 시계와 보기를 좌우로 놓는다 */
-    @media (max-height: 500px) and (orientation: landscape) {
+    @media (max-width: 340px) {
+      #root .hint-button { font-size: 12px; padding: 0 6px; gap: 1px; }
+      #root .play-status > span { font-size: 12px; }
+      #root .best-date { display: none; }
+      #root .practice-level span:last-child { font-size: 9px !important; }
+    }
+    /* 아주 작은 휴대폰 */
+    @media (max-height: 600px) and (orientation: portrait) {
+      #root .playing.game-card { padding: 6px 16px; }
+      #root .playing .game-title { display: none; }
+      #root .playing .play-head { margin-bottom: 6px; }
+      #root .playing .play-clock-one svg { width: 150px; height: 150px; }
+      #root .playing .play-explain, #root .playing .play-hint { padding: 8px 10px; font-size: 13px; }
+      #root .explaining .play-clock-one svg { width: 120px; height: 120px; }
+    }
+    /* 가로로 든 휴대폰, 세로가 짧은 PC 창: 시계와 보기를 좌우로 놓는다 */
+    @media (max-height: 640px) and (min-width: 560px) and (orientation: landscape) {
+      #root .playing.game-card { padding: 6px 20px; }
+      #root .playing .play-head { margin-bottom: 4px; }
       #root .play-width { max-width: 640px; }
       #root .playing .game-title { display: none; }
-      #root .playing .play-area { display: flex; align-items: flex-start; gap: 20px; }
+      #root .playing .play-area { display: flex; align-items: flex-start; gap: 20px; min-height: 160px; }
       #root .playing .play-area > * { flex: 1 1 0; min-width: 0; }
       #root .playing .play-bar { margin-bottom: 8px; }
       #root .playing .play-clock, #root .playing .play-options { margin-bottom: 0; }
       #root .playing .play-clock-one svg { width: 150px; height: 150px; }
-      #root .playing .play-hearts { position: absolute; right: 20px; bottom: 8px; width: calc(50% - 30px); padding: 0; border: 0; }
-      #root .explaining .play-hearts { display: none; }
+      #root .playing .play-hearts { position: absolute; right: 20px; bottom: 4px; width: calc(50% - 30px); padding: 0; border: 0; font-size: 1.25rem; line-height: 1.75rem; }
+      /* 설명과 힌트가 길면 오른쪽이 꽉 차므로, 생명 하트를 시계 아래로 옮긴다 */
+      #root .explaining .play-area { min-height: 184px; }
+      #root .explaining .play-hearts { left: 20px; right: auto; bottom: 6px; }
       #root .game-card:not(.playing) { padding: 12px 24px; }
       #root .game-card:not(.playing) .game-title { font-size: 1.5rem; line-height: 1.75rem; }
       #root .game-card:not(.playing) .game-title { margin-bottom: 0; }
@@ -270,7 +289,7 @@
 
     const PRACTICE_LABELS = { 1: "30분", 2: "5분", 3: "1분", 4: "~분 전", 5: "시간 차이" };
 
-    const HINT_COUNT = 3; // 한 게임에서 쓸 수 있는 힌트 하트
+    const HINT_COUNT = 3; // 한 레벨에서 쓸 수 있는 힌트 하트
     const INPUT_LOCK_MS = 500; // 빠르게 두 번 눌러 다음 문제까지 눌리는 것을 막는 시간
     const LEVEL_UP_MS = 2500;
 
@@ -294,7 +313,7 @@
       const [hintsLeft, setHintsLeft] = useState(HINT_COUNT);
       const [hint, setHint] = useState(null); // 보고 있는 힌트 문장 배열
       const [hintedQuestionId, setHintedQuestionId] = useState(null); // 힌트를 이미 쓴 문제 (다시 볼 때는 줄지 않음)
-      const hasHint = isPractice || hintsLeft > 0 || hintedQuestionId === questionId;
+      const hasHint = hintsLeft > 0 || hintedQuestionId === questionId;
       const [practiceKind, setPracticeKind] = useState('read'); // 연습 종류: 'read'(시계 읽기) 또는 'make'(바늘 돌리기)
       const [hands, setHands] = useState({ h: 12, m: 0 }); // 바늘 돌리기 문제에서 아이가 만든 시각
       const lastQuestionRef = useRef("");
@@ -461,6 +480,7 @@
         const timer = setTimeout(() => {
           setLevelUpPopup(0);
           setLevel(levelUpPopup);
+          setHintsLeft(HINT_COUNT);
           setTimeRemaining(getAdjustedTime(levelUpPopup));
           generateQuestion(levelUpPopup);
         }, LEVEL_UP_MS);
@@ -515,7 +535,7 @@
       const openHint = (e) => {
         if (isPaused || explanation || hint || levelUpPopup > 0 || !hasHint || isLocked(e)) return;
         lockedUntilRef.current = performance.now() + INPUT_LOCK_MS;
-        if (!isPractice && hintedQuestionId !== questionId) setHintsLeft(hintsLeft - 1);
+        if (hintedQuestionId !== questionId) setHintsLeft(hintsLeft - 1);
         setHintedQuestionId(questionId);
         setHint(giveHint(targetTime, getEffectiveLevel(level)));
       };
@@ -553,7 +573,7 @@
           <div className="play-width w-full max-w-md flex items-center justify-between gap-2 mb-2 z-20">
             {bestScore.score > 0 ? (
               <span className="bg-white/80 px-4 py-2 rounded-full shadow text-sm font-bold text-gray-700 border border-gray-100">
-                🏆 최고 점수: {bestScore.score}점 <span className="text-xs font-normal text-gray-500">({bestScore.date} 시작)</span>
+                🏆 최고 점수: {bestScore.score}점 <span className="best-date text-xs font-normal text-gray-500">({bestScore.date} 시작)</span>
               </span>
             ) : <span></span>}
             <button 
@@ -606,7 +626,7 @@
                   {message && !isPractice ? "처음부터 다시하기" : "게임 시작"}
                 </button>
                 <div className="title-practice mt-6 pt-4 border-t border-gray-100">
-                  <p className="text-gray-600 font-bold text-sm mb-2">연습하기 <span className="font-normal text-gray-500">(시간 제한과 하트가 없어요)</span></p>
+                  <p className="text-gray-600 font-bold text-sm mb-2">연습하기 <span className="font-normal text-gray-500">(시간 제한과 생명 하트가 없어요)</span></p>
                   <div className="flex gap-1 p-1 mb-2 bg-gray-100 rounded-full">
                     {[["read", "👀 시계 읽기"], ["make", "👆 바늘 돌리기"]].map(([kind, name]) => (
                       <button key={kind} onClick={() => setPracticeKind(kind)} aria-pressed={practiceKind === kind} className={`practice-kind flex-1 py-1 rounded-full text-sm font-bold transition ${practiceKind === kind ? "bg-white text-pink-600 shadow-sm" : "text-gray-500"}`}>{name}</button>
@@ -624,23 +644,25 @@
               </div>
             ) : (
               <div>
-                <div className="flex justify-between items-center mb-3">
+                <div className="play-head flex justify-between items-center mb-3">
                   <span className={`px-3 py-1 rounded-full font-bold text-sm shadow-sm transition-colors duration-1000 ${theme.badgeColor}`}>
                     {isPractice ? "연습 " : "Level "}{currentDisplayLevel} {theme.text}
                   </span>
                   <span className="font-bold text-gray-700 text-lg bg-gray-50 px-3 py-1 rounded-full shadow-sm border border-gray-100">{isPractice ? "맞힘" : "점수"}: {score}</span>
                 </div>
 
-                {!isPractice && (<React.Fragment>
-                <div className="flex justify-end mb-1 pr-1">
-                  <span className={`text-sm ${progressTextColor}`}>
+                {!isPractice && (
+                <div className="play-status flex justify-end mb-1 pr-1">
+                  <span className={`text-sm whitespace-nowrap ${progressTextColor}`}>
                     ⏱ 남은 시간: {timeRemaining}초
                   </span>
                 </div>
+                )}
+                {!isPractice && (
                 <div className="play-bar w-full bg-gray-100 rounded-full h-3 mb-6 shadow-inner overflow-hidden">
                   <div className={`h-3 rounded-full progress-bar ${progressBarColor}`} style={{ width: `${(timeRemaining / maxTimeForCurrentLevel) * 100}%` }}></div>
                 </div>
-                </React.Fragment>)}
+                )}
 
                 <div className="play-area">
                 {targetTime.type === 'make' ? (
@@ -695,19 +717,19 @@
                 </React.Fragment>)}
                 </div>
 
-                <div className="play-hearts flex justify-between items-center text-2xl pt-2 border-t border-gray-100">
+                <div className="play-hearts flex justify-between items-center gap-1 text-2xl pt-2 border-t border-gray-100">
                   <div className="flex items-center gap-2" aria-label={isPractice ? undefined : `생명 하트 ${lives}개`}>
                   {isPractice ? (
                     <button onClick={stopPractice} className="stop-practice px-6 py-1 text-sm font-bold text-gray-600 bg-gray-100 rounded-full border border-gray-200 active:scale-95 transition">그만하기</button>
                   ) : [1, 2, 3].map(i => (
-                    <span key={i} className={`transition-all duration-300 ${i <= lives ? "scale-110" : "grayscale opacity-30 scale-90"}`}>
+                    <span key={i} className={`life-heart transition-all duration-300 ${i <= lives ? "scale-110" : "grayscale opacity-30 scale-90"}`}>
                       ❤️
                     </span>
                   ))}
                   </div>
-                  <button onClick={openHint} disabled={!hasHint} aria-label={isPractice ? "힌트 보기" : `힌트 보기, 힌트 하트 ${hintsLeft}개`} className={`hint-button flex items-center gap-1 px-3 py-1 text-sm font-bold rounded-full border-2 transition ${hasHint ? "bg-yellow-50 border-yellow-300 text-gray-700 active:scale-95" : "bg-gray-50 border-gray-200 text-gray-400"}`}>
+                  <button onClick={openHint} disabled={!hasHint} aria-label={`힌트 보기, 힌트 하트 ${hintsLeft}개`} className={`hint-button flex items-center gap-1 px-3 text-sm font-bold rounded-full border-2 whitespace-nowrap transition ${hasHint ? "bg-yellow-50 border-yellow-300 text-gray-700 active:scale-95" : "bg-gray-50 border-gray-200 text-gray-400"}`}>
                     💡 힌트
-                    {!isPractice && [1, 2, 3].map(i => <span key={i} data-hint-heart={i <= hintsLeft ? "on" : "off"} className={`text-base leading-6 ${i <= hintsLeft ? "" : "grayscale opacity-30"}`}>💛</span>)}
+                    {[1, 2, 3].map(i => <span key={i} data-hint-heart={i <= hintsLeft ? "on" : "off"} className={`text-base leading-6 ${i <= hintsLeft ? "" : "grayscale opacity-30"}`}>💛</span>)}
                   </button>
                 </div>
               </div>

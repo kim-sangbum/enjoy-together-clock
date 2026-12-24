@@ -40,9 +40,15 @@ export const choose = async (t, right) => {
   await t.press(nth(i));
   await t.sleep(60);
 };
-export const fits = (t) => t.js(`[...document.querySelectorAll('.play-options button, .play-hearts, .play-clock svg')].every((e) => {
+export const fits = (t) => t.js(`[...document.querySelectorAll('.play-options button, .play-hearts, .play-clock svg, .hint-button')].every((e) => {
   const r = e.getBoundingClientRect(), c = document.querySelector('.game-card').getBoundingClientRect();
-  return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && r.bottom <= c.bottom && r.right <= c.right; })`);
+  return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && r.bottom <= c.bottom && r.right <= c.right; })
+  // 생명 하트(연습에서는 그만하기)와 힌트 버튼이 다른 것에 가려지지 않았는지
+  && [...document.querySelectorAll('.life-heart, .stop-practice, .hint-button')].every((e) => { const r = e.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && top && e.contains(top); })
+  && document.querySelectorAll('.life-heart, .stop-practice').length > 0
+  // 왼쪽이 생명, 오른쪽이 힌트이고 서로 겹치지 않는지
+  && [...document.querySelectorAll('.life-heart, .stop-practice')].every((e) => { const r = e.getBoundingClientRect(), h = document.querySelector('.hint-button').getBoundingClientRect(); return r.right <= h.left && r.top < h.bottom && r.bottom > h.top; })
+  && [...document.querySelectorAll('.life-heart, .stop-practice, .hint-button')].every((e) => { const r = e.getBoundingClientRect(); return [...document.querySelectorAll('.play-clock svg, .play-options button')].every((o) => { const q = o.getBoundingClientRect(); return r.right <= q.left || r.left >= q.right || r.bottom <= q.top + 1 || r.top >= q.bottom - 1; }); })`);
 
 export const closeExplain = async (t) => { await t.sleep(LOCK); await t.press('.play-explain button'); await t.sleep(60); };
 export const parseTime = (label) => {
@@ -79,7 +85,7 @@ export const hide = async (t, hidden) => {
   await t.sleep(150);
 };
 export const sizeTools = (t) => {
-  const sizes = { 'iphone-se': [375, 667], phone: [390, 844], landscape: [667, 375], desktop: [1440, 900] };
+  const sizes = { 'iphone-se': [375, 667], phone: [390, 844], landscape: [667, 375], desktop: [1440, 900], small: [320, 568], low: [1366, 600] };
   const device = (n) => t.setDevice(n === 'desktop' ? 'desktop' : { width: sizes[n][0], height: sizes[n][1], deviceScaleFactor: 2, mobile: true, touch: true });
   const checkSizes = async (label, ok = fits) => {
     for (const n of Object.keys(sizes)) {

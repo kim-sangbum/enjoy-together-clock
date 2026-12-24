@@ -1,4 +1,4 @@
-// 힌트 시험 (AC3, AC22, AC24, AC25)
+// 힌트 시험 (AC3, AC22, AC24~AC26)
 import { START, state, choose, closeExplain, openHint, closeHint, hide, sizeTools } from './lib.mjs';
 
 export default async (t) => {
@@ -49,6 +49,10 @@ export default async (t) => {
   await choose(t, true);
   s = await state(t);
   await t.check('힌트 없이도 계속 풀 수 있음', s.score === 4 && !!s.make);
+  await choose(t, true);
+  await t.waitFor(`!document.querySelector('.popup-bounce')`);
+  s = await state(t);
+  await t.check('AC24 레벨이 오르면 다시 3개', s.level === 2 && s.hints === 3 && s.lives === 2);
   await choose(t, false); await closeExplain(t); await choose(t, false); await closeExplain(t);
   await t.press(START); await t.sleep(200);
   s = await state(t);
@@ -65,8 +69,8 @@ export default async (t) => {
     await openHint(t);
     if ((await state(t)).hint.length === 2) seen++;
     if (i === 0) await checkSizes('바늘힌트');
-    await closeHint(t);
+    if (i < 3) await closeHint(t);
     await choose(t, true);
   }
-  await t.check('AC25 연습에서는 네 번 넘게 볼 수 있음', seen === 4 && (await state(t)).score === 4);
+  await t.check('AC25 연습에서도 3번까지만', seen === 3 && (await state(t)).score === 4);
 };

@@ -45,6 +45,7 @@ node $T run tests/play.mjs --url https://kim-sangbum.github.io/enjoy-together-cl
 ## 바꿀 때 깨지기 쉬운 것
 - **보기의 2×2 조합:** 읽기 문제의 보기는 {정답 시, 앞이나 뒤 시} × {정답 분, 다른 분}이다. 오답을 따로따로 무작위로 뽑으면 시계를 안 봐도 보기만으로 답을 짐작할 수 있게 된다.
 - **힌트는 정답을 말하지 않는다:** 사용자가 정한 규칙이다. `giveHint`는 시(`h`)를 아예 쓰지 않고, "정각"이나 "N시", "N분"도 쓰지 않는다. `tests/questions.mjs`가 모든 시각에서 확인한다.
+- **생명 하트와 힌트 하트는 항상 보여야 한다:** 아래 줄의 왼쪽이 생명, 오른쪽이 힌트다. 힌트나 설명을 보는 동안에도 숨기거나 화면 밖으로 밀지 않는다(사용자 요구). `tests/lib.mjs`의 `fits`가 화면 크기마다 확인한다.
 - **입력 잠금:** `performance.now()`가 아니라 누른 때인 `e.timeStamp`와 비교한다. 처리한 때로 비교하면 기기가 버벅일 때 두 번째 누름이 다음 문제에 들어간다.
 - **시계의 `touchstart` 막기:** 빼면 바늘을 빠르게 돌린 직후 "다 맞췄어요!" 누름을 브라우저가 삼킨다. React의 `onTouchStart`는 passive라 직접 등록했다.
 - **작은 화면 CSS:** 미디어 쿼리는 Tailwind보다 우선하도록 `#root`를 붙인다. `.play-*`, `.game-card`, `.playing`, `.explaining` 클래스는 이 CSS와 시험이 함께 쓴다.
